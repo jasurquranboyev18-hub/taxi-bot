@@ -1,0 +1,181 @@
+// prisma/schema.prisma
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  CLIENT
+  DRIVER
+  ADMIN
+}
+
+enum DriverStatus {
+  ONLINE
+  OFFLINE
+}
+
+enum OrderStatus {
+  SEARCHING
+  ACCEPTED
+  WAITING
+  IN_PROGRESS
+  COMPLETED
+  CANCELED
+}
+
+enum TransactionType {
+  CREDIT
+  DEBIT
+  COMMISSION
+  FINE
+  ADMIN_ADJUST
+}
+
+enum CanceledBy {
+  CLIENT
+  DRIVER
+  SYSTEM
+}
+
+model User {
+  id          String   @id @default(uuid())
+  phoneNumber String   @unique @map("phone_number")
+  password    String
+  role        UserRole @default(CLIENT)
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  client Client?
+  driver Driver?
+
+  @@map("users")
+}
+
+model Client {
+  id               String    @id @default(uuid())
+  userId           String    @unique @map("user_id")
+  telegramId       BigInt    @unique @map("telegram_id")
+  telegramUsername String    @default("") @map("telegram_username")
+  fullName         String    @default("") @map("full_name")
+  additionalPhone  String    @default("") @map("additional_phone")
+  referralCode     String    @unique @map("referral_code")
+  referredById     String?   @map("referred_by_id")
+  bonusBalance     Int       @default(0) @map("bonus_balance")
+  blockedUntil     DateTime? @map("blocked_until")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  referredBy Client?  @relation("Referrals", fields: [referredById], references: [id])
+  referrals  Client[] @relation("Referrals")
+  orders     Order[]
+
+  @@map("clients")
+}
+
+model Driver {
+  id                String       @id @default(uuid())
+  userId            String       @unique @map("user_id")
+  driverCode        String       @unique @map("driver_code")
+  fullName          String       @map("full_name")
+  carModel          String       @default("") @map("car_model")
+  carNumber         String       @default("") @map("car_number")
+  carColor          String       @default("") @map("car_color")
+  status            DriverStatus @default(OFFLINE)
+  isBlocked         Boolean      @default(false) @map("is_blocked")
+  latitude          Float?
+  longitude         Float?
+  locationUpdatedAt DateTime?    @map("location_updated_at")
+  createdAt         DateTime     @default(now()) @map("created_at")
+  updatedAt         DateTime     @updatedAt @map("updated_at")
+
+  user   User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  wallet DriverWallet?
+  orders Order[]
+
+  @@map("drivers")
+}
+
+model Order {
+  id               String      @id @default(uuid())
+  clientId         String      @map("client_id")
+  driverId         String?     @map("driver_id")
+  status           OrderStatus @default(SEARCHING)
+  pickupLat        Float       @map("pickup_lat")
+  pickupLon        Float       @map("pickup_lon")
+  pickupAddress    String      @default("") @map("pickup_address")
+  dropoffLat       Float?      @map("dropoff_lat")
+  dropoffLon       Float?      @map("dropoff_lon")
+  dropoffAddress   String      @default("") @map("dropoff_address")
+  distanceKm       Float?      @map("distance_km")
+  basePrice        Float       @default(0) @map("base_price")
+  waitingFee       Float       @default(0) @map("waiting_fee")
+  totalPrice       Float       @default(0) @map("total_price")
+  commissionAmount Float       @default(0) @map("commission_amount")
+  cancelReason     String      @default("") @map("cancel_reason")
+  canceledBy       CanceledBy? @map("canceled_by")
+  waitingStartedAt DateTime?   @map("waiting_started_at")
+  acceptedAt       DateTime?   @map("accepted_at")
+  startedAt        DateTime?   @map("started_at")
+  completedAt      DateTime?   @map("completed_at")
+  canceledAt       DateTime?   @map("canceled_at")
+  createdAt        DateTime    @default(now()) @map("created_at")
+  updatedAt        DateTime    @updatedAt @map("updated_at")
+
+  client     Client           @relation(fields: [clientId], references: [id])
+  driver     Driver?          @relation(fields: [driverId], references: [id])
+  statusLogs OrderStatusLog[]
+  transactions WalletTransaction[]
+
+  @@map("orders")
+}
+
+model OrderStatusLog {
+  id         String   @id @default(uuid())
+  orderId    String   @map("order_id")
+  fromStatus String   @default("") @map("from_status")
+  toStatus   String   @map("to_status")
+  changedBy  String   @map("changed_by")
+  note       String   @default("")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@map("order_status_logs")
+}
+
+model DriverWallet {
+  id                  String   @id @default(uuid())
+  driverId            String   @unique @map("driver_id")
+  balance             Float    @default(0)
+  totalEarned         Float    @default(0) @map("total_earned")
+  totalCommissionPaid Float    @default(0) @map("total_commission_paid")
+  createdAt           DateTime @default(now()) @map("created_at")
+  updatedAt           DateTime @updatedAt @map("updated_at")
+
+  driver       Driver              @relation(fields: [driverId], references: [id], onDelete: Cascade)
+  transactions WalletTransaction[]
+
+  @@map("driver_wallets")
+}
+
+model WalletTransaction {
+  id              String          @id @default(uuid())
+  walletId        String          @map("wallet_id")
+  transactionType TransactionType @map("transaction_type")
+  amount          Float
+  balanceAfter    Float           @map("balance_after")
+  reason          String
+  orderId         String?         @map("order_id")
+  createdAt       DateTime        @default(now()) @map("created_at")
+
+  wallet DriverWallet @relation(fields: [walletId], references: [id], onDelete: Cascade)
+  order  Order?       @relation(fields: [orderId], references: [id])
+
+  @@map("wallet_transactions")
+}

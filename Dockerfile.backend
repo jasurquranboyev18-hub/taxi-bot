@@ -1,0 +1,28 @@
+FROM node:20-alpine
+
+# Tizim kutubxonalari
+RUN apk add --no-cache openssl libc6-compat
+
+WORKDIR /app
+
+# Package fayllarini ko'chirish
+COPY package*.json ./
+COPY prisma ./prisma/
+
+# Kutubxonalarni o'rnatish
+RUN npm install
+RUN npm install prisma@6 --save-dev
+RUN npm install @prisma/client@6
+
+# Prisma generatsiya (Bu xatosiz o'tdi)
+RUN npx prisma generate
+
+# Barcha kodlarni ko'chirish
+COPY . .
+
+# Build qatori olib tashlandi, chunki skriptlarda build yo'q
+EXPOSE 3000
+
+# Start buyrug'ini o'zgartiramiz
+# Agar loyihangiz NestJS bo'lmasa, 'npm run start' yoki 'node src/main.js' ishlatiladi
+CMD ["npm", "run", "start:dev"]

@@ -1,0 +1,64 @@
+version: '3.9'
+
+services:
+  # ── PostgreSQL ────────────────────────────────────────────────
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: taxidb
+      POSTGRES_USER: taxiuser
+      POSTGRES_PASSWORD: StrongPass!
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U taxiuser -d taxidb']
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # ── NestJS Backend ────────────────────────────────────────────
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://taxiuser:StrongPass!@postgres:5432/taxidb
+    ports:
+      - '3000:3000'
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: >
+      sh -c "npx prisma migrate deploy && node dist/main"
+
+  # ── Mijoz Bot ─────────────────────────────────────────────────
+  client-bot:
+    build:
+      context: .
+      dockerfile: Dockerfile.bots
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      API_BASE_URL: http://backend:3000/api/v1
+    command: node bots/client-bot/main.js
+    depends_on:
+      - backend
+
+  # ── Admin Bot ─────────────────────────────────────────────────
+  admin-bot:
+    build:
+      context: .
+      dockerfile: Dockerfile.bots
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      API_BASE_URL: http://backend:3000/api/v1
+    command: node bots/admin-bot/main.js
+    depends_on:
+      - backend
+
+volumes:
+  postgres_data:

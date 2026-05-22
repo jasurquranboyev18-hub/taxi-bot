@@ -1,0 +1,21 @@
+{
+  "name": "taxi-bots",
+  "version": "1.0.0",
+  "description": "Taxi Dispatch — Telegram Botlar",
+  "private": true,
+  "scripts": {
+    "client": "node bots/client-bot/main.js",
+    "admin": "node bots/admin-bot/main.js",
+    "dev:client": "nodemon bots/client-bot/main.js",
+    "dev:admin": "nodemon bots/admin-bot/main.js"
+  },
+  "dependencies": {
+    "@grammyjs/conversations": "^1.2.0",
+    "axios": "^1.6.7",
+    "dotenv": "^16.4.4",
+    "grammy": "^1.21.1"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.0"
+  }
+}
